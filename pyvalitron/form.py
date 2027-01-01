@@ -10,7 +10,6 @@ from .exceptions import PyValitronError
 class Form(object):
 
     _inputs = {}
-    _errors = {}
     _sinputs = {}
 
     _vstatus = False
@@ -18,14 +17,15 @@ class Form(object):
 
     _validator = None
     _sanitizer = None
-    _sanitizers = []
-    _validators = []
 
     def __init__(self, inputs={}):
         """Init Form Module"""
         self._inputs = inputs
+        self._errors = {}
         self._validator = Validator()
         self._sanitizer = Sanitizer()
+        self._validators = [self._validator]
+        self._sanitizers = [self._sanitizer]
 
     def add_inputs(self, inputs={}):
         """Set inputs"""
@@ -136,32 +136,30 @@ class Form(object):
         self._sstatus = status
         return status
 
+    @staticmethod
+    def _rule_provider(providers, rule_name, kind):
+        """Prefer the first custom implementation over an inherited default."""
+        default = providers[0]
+        original = getattr(type(default), rule_name, None)
+        for provider in providers[1:]:
+            rule = getattr(provider, rule_name, None)
+            if rule is not None and getattr(rule, '__func__', rule) is not original:
+                return provider
+        if hasattr(default, rule_name):
+            return default
+        raise PyValitronError('Non existent %s rule %s' % (kind, rule_name))
+
     def _update_validator(self, rule_name):
         """Update current validator"""
-        if hasattr(self._validator, rule_name):
-            return True
-        for validator in self._validators:
-            if hasattr(validator, rule_name):
-                self._validator = validator
-                return True
-        raise PyValitronError('Non existent validation rule %s' % rule_name)
+        self._validator = self._rule_provider(self._validators, rule_name, 'validation')
+        return True
 
     def _update_sanitizer(self, rule_name):
         """Update current sanitizer"""
-        if hasattr(self._sanitizer, rule_name):
-            if self._sanitizer.get_sinput() is None:
-                self._sanitizer.set_input(self._sanitizer.get_input())
-                self._sanitizer.set_sinput(None)
-            else:
-                self._sanitizer.set_input(self._sanitizer.get_sinput())
-            return True
-        for sanitizer in self._sanitizers:
-            if hasattr(sanitizer, rule_name):
-                if self._sanitizer.get_sinput() is None:
-                    sanitizer.set_input(self._sanitizer.get_input())
-                    sanitizer.set_sinput(None)
-                else:
-                    sanitizer.set_input(self._sanitizer.get_sinput())
-                self._sanitizer = sanitizer
-                return True
-        raise PyValitronError('Non existent sanitization rule %s' % rule_name)
+        value = self._sanitizer.get_sinput()
+        if value is None:
+            value = self._sanitizer.get_input()
+        self._sanitizer = self._rule_provider(self._sanitizers, rule_name, 'sanitization')
+        self._sanitizer.set_input(value)
+        self._sanitizer.set_sinput(None)
+        return True

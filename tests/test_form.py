@@ -2,6 +2,7 @@ from __future__ import print_function
 from pyvalitron.validator import Validator
 from pyvalitron.sanitizer import Sanitizer
 from pyvalitron.form import Form
+from collections import OrderedDict
 import unittest
 
 
@@ -84,6 +85,50 @@ class TestFormMethods(unittest.TestCase):
         self.assertEqual(0, len(errors['test_field1']))
         self.assertEqual(1, len(errors['test_field2']))
         self.assertEqual(True, 'Input lenght must be between 1 and 9 characters' in errors['test_field2'])
+
+    def test_override_validator(self):
+        class TrimmedLength(Validator):
+            def min_length(self, length):
+                return len(self.get_input().strip()) >= length
+
+        def make_form():
+            return Form({'name': {
+                'value': ' a ',
+                'validate': {'min_length': {'param': [3], 'error': 'Too short'}}
+            }})
+
+        custom = make_form()
+        custom.add_validator(MyValidator())
+        custom.add_validator(TrimmedLength())
+        custom.process()
+        self.assertFalse(custom.get_vstatus())
+
+        standard = make_form()
+        standard.process()
+        self.assertTrue(standard.get_vstatus())
+        self.assertEqual(['Too short'], custom.get_errors()['name'])
+
+    def test_override_sanitizer(self):
+        class UpperStrip(Sanitizer):
+            def strip(self, chars):
+                self._sinput = self.get_input().strip(chars).upper()
+                return self._sinput
+
+        form = Form({'name': {
+            'value': '  -abc-',
+            'sanitize': OrderedDict([('lstrip', {}), ('strip', {'param': ['-']})])
+        }})
+        form.add_sanitizer(MySanitizer())
+        form.add_sanitizer(UpperStrip())
+        form.process()
+        self.assertEqual('ABC', form.get_sinput('name'))
+
+        standard = Form({'name': {
+            'value': '-abc-',
+            'sanitize': {'strip': {'param': ['-']}}
+        }})
+        standard.process()
+        self.assertEqual('abc', standard.get_sinput('name'))
 
     def test_custom_validator(self):
         form = Form({

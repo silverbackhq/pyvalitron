@@ -240,6 +240,11 @@ Here is a list of all available sanitizers:
 * `escape`: Escape the input value to prevent evil scripts. It accepts one parameter (a list of chars to escape). currently it support these characters `['&', '"', '\'', '>', '<']`.
 
 
+Custom validators and sanitizers registered on a form can override built-in
+rules by using the same method name. The first registered implementation of
+a rule wins. Inheriting a built-in method unchanged does not override it.
+Other forms keep their own rules.
+
 #### Custom Validators
 
 To define a new validator:
